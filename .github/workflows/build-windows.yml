@@ -1,0 +1,45 @@
+name: Build Windows (GTX 1050 sm_61)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install CUDA 12.6
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: '12.6.0'
+          method: 'network'
+          sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "curand", "curand_dev"]'
+
+      - name: Configure & Build
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=61 -DGGML_CPU_ALL_VARIANTS=ON -DGGML_BACKEND_DL=ON
+          cmake --build build --config Release -j %NUMBER_OF_PROCESSORS%
+
+      - name: Package Binaries & Runtime DLLs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item build\bin\Release\*.exe dist\ -ErrorAction SilentlyContinue
+          Copy-Item build\*.exe dist\ -ErrorAction SilentlyContinue
+          Copy-Item build\bin\Release\*.dll dist\ -ErrorAction SilentlyContinue
+          Copy-Item build\*.dll dist\ -ErrorAction SilentlyContinue
+          Copy-Item "$env:CUDA_PATH\bin\cudart64_12.dll" dist\ -ErrorAction SilentlyContinue
+          Copy-Item "$env:CUDA_PATH\bin\cublas64_12.dll" dist\ -ErrorAction SilentlyContinue
+          Copy-Item "$env:CUDA_PATH\bin\cublasLt64_12.dll" dist\ -ErrorAction SilentlyContinue
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnivoice-win64-gtx1050
+          path: dist/
